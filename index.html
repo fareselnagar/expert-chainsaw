@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>اعرف رأي الناس فيك</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap');
+body {
+  margin: 0;
+  font-family: 'Roboto', sans-serif;
+  background: linear-gradient(135deg, #6a11cb, #2575fc);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+}
+.container {
+  backdrop-filter: blur(15px);
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 20px;
+  padding: 40px;
+  width: 90%;
+  max-width: 600px;
+  text-align: center;
+  color: white;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.25);
+}
+h1 { margin-bottom: 20px; }
+input, button, textarea {
+  padding: 12px;
+  border-radius: 10px;
+  border: none;
+  width: 80%;
+  margin: 10px 0;
+  outline: none;
+}
+button {
+  background: rgba(255,255,255,0.3);
+  color: white;
+  cursor: pointer;
+  transition: 0.3s;
+}
+button:hover { background: rgba(255,255,255,0.5); }
+.question {
+  background: rgba(255,255,255,0.2);
+  padding: 15px;
+  margin: 10px 0;
+  border-radius: 10px;
+  text-align: left;
+}
+.options button {
+  width: auto;
+  margin: 5px;
+}
+.results-bar {
+  height: 20px;
+  border-radius: 10px;
+  background: rgba(255,255,255,0.3);
+  margin: 5px 0;
+  position: relative;
+}
+.results-bar span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  background: rgba(255,255,255,0.7);
+  border-radius: 10px;
+}
+.share-buttons button { margin: 5px; }
+</style>
+</head>
+<body>
+<div class="container">
+<h1>اعرف رأي الناس فيك</h1>
+
+<div id="user-section">
+  <input type="text" id="username" placeholder="ادخل اسمك">
+  <button id="startBtn">ابدأ</button>
+</div>
+
+<div id="quiz-section" style="display:none;">
+  <div id="questions-container"></div>
+  <textarea id="newQuestion" placeholder="أضف سؤال جديد"></textarea><br>
+  <button id="addQuestionBtn">أضف السؤال</button>
+  <button id="submitAnswersBtn">ارسل الإجابات</button>
+</div>
+
+<div id="results-section" style="display:none;">
+  <h2>النتائج</h2>
+  <div id="results-container"></div>
+  <div class="share-buttons">
+    <button onclick="shareWhatsApp()">WhatsApp</button>
+    <button onclick="shareFacebook()">Facebook</button>
+    <button onclick="shareTwitter()">Twitter</button>
+  </div>
+</div>
+</div>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
+
+// --- بيانات مشروع Supabase (تم الاستبدال) ---
+const supabaseUrl = 'https://niqkkuymbahwuzaeskoc.supabase.co'
+const supabaseKey = 'sb_publishable_x4_aQvYHcKSbRZXgEqp6Qg_q_fVS2Ad'
+const supabase = createClient(supabaseUrl, supabaseKey)
+
+let currentUser = null
+let questions = []
+
+const userSection = document.getElementById('user-section')
+const quizSection = document.getElementById('quiz-section')
+const questionsContainer = document.getElementById('questions-container')
+const resultsSection = document.getElementById('results-section')
+const resultsContainer = document.getElementById('results-container')
+
+const startBtn = document.getElementById('startBtn')
+const addQuestionBtn = document.getElementById('addQuestionBtn')
+const submitAnswersBtn = document.getElementById('submitAnswersBtn')
+
+// --- أسئلة تلقائية ---
+const predefinedQuestions = [
+  "هل الشخص مرح أم جاد؟",
+  "هل الشخص اجتماعي أم انطوائي؟",
+  "هل الشخص سريع الغضب أم هادئ؟",
+  "هل الشخص منظم أم فوضوي؟",
+  "هل الشخص يحب المغامرة أم الاستقرار؟",
+  "هل الشخص صبور أم متسرع؟",
+  "هل الشخص متعاون أم فردي؟",
+  "هل الشخص يحب القراءة أم الرياضة؟",
+  "هل الشخص يحب السفر أم البقاء في المنزل؟",
+  "هل الشخص متفائل أم متشائم؟"
+]
+
+// --- بدء التسجيل ---
+startBtn.addEventListener('click', async () => {
+  const username = document.getElementById('username').value.trim()
+  if(!username) return alert('ادخل اسمك')
+  const { data, error } = await supabase
+    .from('Users')
+    .insert([{username}])
+    .select()
+  currentUser = data[0]
+  userSection.style.display = 'none'
+  quizSection.style.display = 'block'
+
+  // تحميل أو إنشاء أسئلة تلقائية
+  const { data: qData } = await supabase
+    .from('Questions')
+    .select('*')
+    .or(`user_id.eq.${currentUser.id},user_id.is.null`)
+  if(qData.length===0){
+    for(let q of predefinedQuestions){
+      await supabase.from('Questions').insert([{question: q, user_id: null}])
+    }
+  }
+
+  loadQuestions()
+})
+
+// --- تحميل الأسئلة ---
+async function loadQuestions(){
+  const { data: qData } = await supabase
+    .from('Questions')
+    .select('*')
+    .or(`user_id.eq.${currentUser.id},user_id.is.null`)
+  questions = qData
+  questionsContainer.innerHTML = ''
+  for(let q of questions){
+    const div = document.createElement('div')
+    div.className='question'
+    div.innerHTML = `<strong contenteditable="true">${q.question}</strong>
+      <div class="options">
+        <button onclick="selectAnswer('${q.id}','Option 1',this)">Option 1</button>
+        <button onclick="selectAnswer('${q.id}','Option 2',this)">Option 2</button>
+        <button onclick="selectAnswer('${q.id}','Option 3',this)">Option 3</button>
+      </div>`
+    questionsContainer.appendChild(div)
+  }
+}
+
+// --- إضافة سؤال جديد ---
+addQuestionBtn.addEventListener('click', async ()=>{
+  const qText = document.getElementById('newQuestion').value.trim()
+  if(!qText) return
+  await supabase.from('Questions').insert([{question: qText, user_id: currentUser.id}])
+  document.getElementById('newQuestion').value=''
+  loadQuestions()
+})
+
+let answers = {}
+function selectAnswer(qId, answer, btn){
+  answers[qId]=answer
+  btn.parentNode.querySelectorAll('button').forEach(b=>b.style.background='rgba(255,255,255,0.3)')
+  btn.style.background='rgba(255,255,255,0.7)'
+}
+
+// --- ارسال الإجابات ---
+submitAnswersBtn.addEventListener('click', async ()=>{
+  for(let qId in answers){
+    await supabase.from('Responses').insert([{question_id: qId, user_id: currentUser.id, answer: answers[qId]}])
+  }
+  quizSection.style.display='none'
+  showResults()
+})
+
+// --- عرض النتائج ---
+async function showResults(){
+  resultsSection.style.display='block'
+  resultsContainer.innerHTML=''
+  for(let q of questions){
+    const { data: res } = await supabase.from('Responses').select('*').eq('question_id',q.id)
+    const counts = {}
+    res.forEach(r=>{ counts[r.answer] = (counts[r.answer]||0)+1 })
+    const total = res.length
+    const div = document.createElement('div')
+    div.className='question'
+    div.innerHTML=`<strong>${q.question}</strong>`
+    for(let ans in counts){
+      const percent = Math.round((counts[ans]/total)*100)
+      const bar = document.createElement('div')
+      bar.className='results-bar'
+      bar.innerHTML=`<span style="width:${percent}%;"></span>${ans} - ${percent}%`
+      div.appendChild(bar)
+    }
+    resultsContainer.appendChild(div)
+  }
+}
+
+// --- أزرار المشاركة ---
+function shareWhatsApp(){window.open(`https://wa.me/?text=جرب الموقع واعرف رأي الناس فيك: ${window.location.href}`)}
+function shareFacebook(){window.open(`https://www.facebook.com/sharer/sharer.php?u=${window.location.href}`)}
+function shareTwitter(){window.open(`https://twitter.com/intent/tweet?text=جرب الموقع واعرف رأي الناس فيك: ${window.location.href}`)}
+</script>
+</body>
+</html>
